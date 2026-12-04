@@ -78,7 +78,7 @@ public class TimeRecordCalculator
         var result = new List<TimeRecordByDay>();
         foreach (var dateGroup in timeRecords.GroupBy(_ => _.Date))
         {
-            double workSum = 0, travelActiveSum = 0, travelPassiveSum = 0, forceOvertimeSum = 0, flextimeSum = 0, sickSum = 0;
+            double workSum = 0, travelActiveSum = 0, travelPassiveSum = 0, forceOvertimeSum = 0, flextimeSum = 0, sickSum = 0, payoutSum = 0;
             TimeOnly? firstStart = null, firstWorkStart = null;
 
             foreach (var record in dateGroup)
@@ -87,6 +87,12 @@ public class TimeRecordCalculator
                 if (record.IsFlextime)
                 {
                     flextimeSum += minutes;
+                    continue;
+                }
+
+                if (record.IsPayout)
+                {
+                    payoutSum += minutes;
                     continue;
                 }
 
@@ -122,6 +128,7 @@ public class TimeRecordCalculator
                 WorkMinutes = (decimal)workSum,
                 FlextimeMinutes = (decimal)flextimeSum,
                 SickMinutes = (decimal)sickSum,
+                PayoutMinutes = (decimal)payoutSum,
                 Start = firstWorkStart ?? firstStart ?? TimeOnly.MinValue
             };
 
@@ -133,6 +140,9 @@ public class TimeRecordCalculator
                 day.OvertimeMinutes = -day.FlextimeMinutes;
             else
                 ApplyRules(day, forceOvertime, GetRules(day.Date));
+
+            // Overtime paid out is subtracted independent of the rest of the day. A day with a payout only has no target.
+            day.OvertimeMinutes -= day.PayoutMinutes;
 
             result.Add(day);
         }
@@ -254,9 +264,9 @@ public class TimeRecordCalculator
 
     public TimeRecordExcel[] CalculateExcel(TimeRecordByDay[] timeRecords)
     {
-        // Days with flextime or sickness only have no times to be entered
+        // Days with flextime, sickness or payout only have no times to be entered
         return timeRecords
-            .Where(_ => _.WorkMinutes > 0 || _.TravelActiveMinutes > 0 || _.TravelPassiveMinutes > 0 || (_.FlextimeMinutes == 0 && _.SickMinutes == 0))
+            .Where(_ => _.WorkMinutes > 0 || _.TravelActiveMinutes > 0 || _.TravelPassiveMinutes > 0 || (_.FlextimeMinutes == 0 && _.SickMinutes == 0 && _.PayoutMinutes == 0))
             .Select(_ =>
             {
                 var result = new TimeRecordExcel { Date = _.Date };

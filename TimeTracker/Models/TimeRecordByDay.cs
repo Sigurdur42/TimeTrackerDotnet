@@ -15,6 +15,7 @@ public class TimeRecordByDay : ReactiveObject
     private decimal _workMinutes;
     private decimal _flextimeMinutes;
     private decimal _sickMinutes;
+    private decimal _payoutMinutes;
     private TimeSpan _overtimeThisWeek;
 
     public TimeOnly Start { get; set; }
@@ -62,6 +63,15 @@ public class TimeRecordByDay : ReactiveObject
     {
         get => _sickMinutes;
         set => this.RaiseAndSetIfChanged(ref _sickMinutes, value);
+    }
+
+    /// <summary>
+    ///     Overtime paid out, which is subtracted from the overtime of the day
+    /// </summary>
+    public decimal PayoutMinutes
+    {
+        get => _payoutMinutes;
+        set => this.RaiseAndSetIfChanged(ref _payoutMinutes, value);
     }
 
     public TimeSpan OvertimeThisWeek

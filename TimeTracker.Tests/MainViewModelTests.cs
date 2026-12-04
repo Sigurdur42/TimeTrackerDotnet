@@ -275,6 +275,27 @@ public class MainViewModelTests
     }
 
     [Test]
+    public void PayoutIsSavedAndSubtracted()
+    {
+        // Saturday: 12 h overtime, 100 h paid out on a day without other records
+        var target = CreateViewModel("10.02.2024;08:00;20:00;;a;\n");
+
+        foreach (var record in TimeRecord.CreatePayout(new DateOnly(2024, 2, 29), 100)) target.AddRecord(record);
+        target.RecalculateAndSaveData();
+
+        var lines = File.ReadAllLines(Path.Combine(_tempDirectory, "data.csv"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(target.TotalOvertime, Is.EqualTo(TimeSpan.FromHours(-88)));
+            Assert.That(lines.Count(_ => _ == "29.02.2024;00:00;20:00;;Auszahlung;;"), Is.EqualTo(5));
+        });
+
+        // Reloading the file keeps the payout
+        var reloaded = CreateViewModel(string.Join("\n", lines) + "\n");
+        Assert.That(reloaded.TotalOvertime, Is.EqualTo(TimeSpan.FromHours(-88)));
+    }
+
+    [Test]
     public void FlextimeHoursFollowTheDateUntilChanged()
     {
         var target = new FlextimeViewModel(date => date < new DateOnly(2026, 12, 1) ? 8 : 7);

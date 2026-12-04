@@ -319,7 +319,7 @@ public class MainWindowViewModel : ViewModelBase
         Apply(ByDayData, byDay, ByDayOrder, (a, b) =>
             a.OvertimeMinutes == b.OvertimeMinutes && a.OvertimeThisWeek == b.OvertimeThisWeek && a.IsLastOfWeek == b.IsLastOfWeek &&
             a.WorkMinutes == b.WorkMinutes && a.TravelActiveMinutes == b.TravelActiveMinutes && a.TravelPassiveMinutes == b.TravelPassiveMinutes && a.Start == b.Start &&
-            a.WorkCapLossMinutes == b.WorkCapLossMinutes && a.PassiveTravelLossMinutes == b.PassiveTravelLossMinutes && a.SurchargeMinutes == b.SurchargeMinutes && a.SickMinutes == b.SickMinutes && a.FlextimeMinutes == b.FlextimeMinutes);
+            a.WorkCapLossMinutes == b.WorkCapLossMinutes && a.PassiveTravelLossMinutes == b.PassiveTravelLossMinutes && a.SurchargeMinutes == b.SurchargeMinutes && a.SickMinutes == b.SickMinutes && a.FlextimeMinutes == b.FlextimeMinutes && a.PayoutMinutes == b.PayoutMinutes);
 
         Array.Reverse(byMonth);
         Apply(ByMonthData, byMonth, ByMonthOrder, (a, b) =>

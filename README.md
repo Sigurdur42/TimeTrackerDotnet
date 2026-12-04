@@ -35,6 +35,14 @@ and it is not credited on weekends. It is stored as a record with the comment ``
 ```
 07.12.2026;00:00;04:00;;Krank;;
 ```
+
+Overtime paid out is entered with *Payout...*: the hours are subtracted from the overtime on the chosen day, independent
+of any other record of that day; a day with a payout only has no target. The dialog shows the current overtime and warns
+if more is paid out. It is stored as records with the comment ``Auszahlung``, more than 20 h are split into several records:
+```
+31.12.2026;00:00;20:00;;Auszahlung;;
+31.12.2026;00:00;05:00;;Auszahlung;;
+```
 The rules are defined as rule sets with a start date in `WorkingTimeRules.CreateDefault`, a rule change only needs a further rule set.
 
 The daily target hours (default 8) can be set in ``TimeTrackerSettings.json`` in the application data folder:

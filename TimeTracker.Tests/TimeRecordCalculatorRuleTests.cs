@@ -952,6 +952,130 @@ public class TimeRecordCalculatorRuleTests
 
     #endregion
 
+    #region Payout
+
+    private static TimeRecord[] Payout(string date, decimal hours)
+    {
+        return TimeRecord.CreatePayout(Date(date), hours);
+    }
+
+    [Test]
+    public void CreatePayoutStoresHoursAsDurationFromMidnight()
+    {
+        var record = Payout("2024-02-05", 7.5m).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(record.Start, Is.EqualTo(TimeOnly.MinValue));
+            Assert.That(record.Duration, Is.EqualTo(TimeSpan.FromHours(7.5)));
+            Assert.That(record.Comment, Is.EqualTo(TimeRecord.PayoutCategory));
+            Assert.That(record.IsPayout, Is.True);
+            Assert.That(record.IsFlextime, Is.False);
+            Assert.That(record.IsSick, Is.False);
+        });
+    }
+
+    [Test]
+    public void LargePayoutIsSplitIntoSeveralRecords()
+    {
+        var records = Payout("2024-02-05", 50.5m);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(records.Select(_ => _.Duration.TotalHours), Is.EqualTo(new[] { 20, 20, 10.5 }));
+            Assert.That(records.All(_ => _.IsPayout && _.Date == Date("2024-02-05")), Is.True);
+        });
+    }
+
+    [TestCase("auszahlung")]
+    [TestCase("Auszahlung: Dezember")]
+    public void PayoutIsRecognizedByCategory(string comment)
+    {
+        Assert.That(new TimeRecord { Comment = comment }.IsPayout, Is.True);
+    }
+
+    [TestCase("2024-02-05", Description = "Monday")]
+    [TestCase("2024-02-10", Description = "Saturday")]
+    public void PayoutOnlyDayHasNoTarget(string date)
+    {
+        var day = SingleDay(Payout(date, 10));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(day.OvertimeMinutes, Is.EqualTo(-600));
+            Assert.That(day.PayoutMinutes, Is.EqualTo(600));
+            Assert.That(day.WorkMinutes, Is.Zero);
+        });
+    }
+
+    [Test]
+    public void PayoutIsSubtractedFromTheOvertimeOfAWorkDay()
+    {
+        // 10 h work on a Monday = 2 h overtime, minus 5 h paid out
+        var day = SingleDay([Record("2024-02-05", "08:00", "18:00"), ..Payout("2024-02-05", 5)]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(day.OvertimeMinutes, Is.EqualTo(-180));
+            Assert.That(day.Start, Is.EqualTo(Time("08:00")), "Start of the payout record is ignored");
+        });
+    }
+
+    [Test]
+    public void PayoutIsSubtractedOnAFlextimeDay()
+    {
+        var day = SingleDay([TimeRecord.CreateFlextime(Date("2024-02-05"), 8), ..Payout("2024-02-05", 5)]);
+
+        Assert.That(day.OvertimeMinutes, Is.EqualTo(-13 * 60));
+    }
+
+    [Test]
+    public void PayoutReducesTheTotalOvertime()
+    {
+        var days = _target.CalculateByDay([
+            Record("2024-02-05", "08:00", "20:00"), Record("2024-02-06", "08:00", "20:00"),
+            ..Payout("2024-02-29", 30)
+        ]);
+
+        var total = _target.CalculateTotalOvertime(_target.CalculateByMonth(days));
+
+        Assert.That(total, Is.EqualTo((4 + 4 - 30) * 60));
+    }
+
+    [Test]
+    public void PayoutIsStoredAndRead()
+    {
+        var serializer = new TimeRecordSerializer();
+        var csv = serializer.Serialize(Payout("2024-02-05", 7.5m));
+
+        var result = serializer.Deserialize(csv);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(csv, Is.EqualTo("05.02.2024;00:00;07:30;;Auszahlung;;\n"));
+            Assert.That(result.Single().IsPayout, Is.True);
+        });
+    }
+
+    [Test]
+    public void ExcelSkipsPayoutOnlyDays()
+    {
+        var days = _target.CalculateByDay([
+            ..Payout("2024-02-05", 4),
+            Record("2024-02-06", "08:00", "12:00"), ..Payout("2024-02-06", 4)
+        ]);
+
+        var result = _target.CalculateExcel(days);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Select(_ => _.Date), Is.EqualTo(new[] { Date("2024-02-06") }));
+            Assert.That(result[0].End, Is.EqualTo(Time("12:45")), "Work and break only");
+        });
+    }
+
+    #endregion
+
     #region CalculateExcel
 
     private TimeRecordExcel SingleExcel(string start, decimal workMinutes, decimal travelMinutes, decimal passiveMinutes = 0)

@@ -93,6 +93,23 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void OnPayout(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dialog = new Payout((decimal)ViewModel.TotalOvertime.TotalHours);
+            await dialog.ShowDialog(this);
+            if (!dialog.IsOk) return;
+
+            foreach (var record in dialog.CreateRecords()) ViewModel.AddRecord(record);
+            ViewModel.RecalculateAndSaveData();
+        }
+        catch (Exception exception)
+        {
+            ViewModel.ReportError("Adding the payout", exception);
+        }
+    }
+
     private async void OnDeleteRecord(object? sender, RoutedEventArgs e)
     {
         var selected = ViewModel.SelectedRecord;
