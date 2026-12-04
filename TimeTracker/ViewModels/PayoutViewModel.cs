@@ -53,7 +53,7 @@ public class PayoutViewModel : ViewModelBase
 
     public bool IsOk { get; set; }
 
-    public TimeRecord[] CreateRecords()
+    public TimeRecord CreateRecord()
     {
         return TimeRecord.CreatePayout(Date, Hours ?? 0);
     }

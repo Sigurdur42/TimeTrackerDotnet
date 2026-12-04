@@ -101,7 +101,7 @@ public partial class MainWindow : Window
             await dialog.ShowDialog(this);
             if (!dialog.IsOk) return;
 
-            foreach (var record in dialog.CreateRecords()) ViewModel.AddRecord(record);
+            ViewModel.AddRecord(dialog.CreateRecord());
             ViewModel.RecalculateAndSaveData();
         }
         catch (Exception exception)

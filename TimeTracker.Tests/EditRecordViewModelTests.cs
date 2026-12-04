@@ -88,6 +88,24 @@ public class EditRecordViewModelTests
     }
 
     [Test]
+    public void PayoutWithoutDurationIsNotWarned()
+    {
+        var target = new EditRecordViewModel(TimeRecord.CreatePayout(new DateOnly(2026, 12, 31), 100), true);
+        var changes = new List<string?>();
+        target.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+
+        var payoutWarning = target.Warning;
+        target.TimeRecord.Comment = "a";
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(payoutWarning, Is.Null);
+            Assert.That(target.Warning, Does.Contain("duration is 0"));
+            Assert.That(changes, Does.Contain(nameof(EditRecordViewModel.Warning)));
+        });
+    }
+
+    [Test]
     public void OriginalRecordIsNotChanged()
     {
         var record = new TimeRecord { Start = new TimeOnly(8, 0), End = new TimeOnly(9, 0) };

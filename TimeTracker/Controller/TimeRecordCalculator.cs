@@ -92,7 +92,7 @@ public class TimeRecordCalculator
 
                 if (record.IsPayout)
                 {
-                    payoutSum += minutes;
+                    payoutSum += record.PayoutDuration.TotalMinutes;
                     continue;
                 }
 

@@ -23,9 +23,9 @@ public partial class Payout : Window
 
     public bool IsOk => _viewModel.IsOk;
 
-    public TimeRecord[] CreateRecords()
+    public TimeRecord CreateRecord()
     {
-        return _viewModel.CreateRecords();
+        return _viewModel.CreateRecord();
     }
 
     private void OnOk(object? sender, RoutedEventArgs e)

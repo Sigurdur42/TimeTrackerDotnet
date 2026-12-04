@@ -34,7 +34,8 @@ public class EditRecordViewModel : ViewModelBase
         {
             var start = TimeRecord.Start;
             var end = TimeRecord.End;
-            if (end == start) return "Start and end are equal, the duration is 0.";
+            // A payout has its hours in the comment, e.g. "Auszahlung: 100", and no duration
+            if (end == start) return TimeRecord.IsPayout ? null : "Start and end are equal, the duration is 0.";
             if (end < start) return $"End is before start: counted as {TimeRecord.Duration:hh\\:mm} h over midnight.";
             return null;
         }
@@ -63,7 +64,8 @@ public class EditRecordViewModel : ViewModelBase
 
     private void OnTimeRecordChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is not (nameof(TimeRecord.Start) or nameof(TimeRecord.End))) return;
+        // The comment decides if a record is a payout, which has no duration
+        if (e.PropertyName is not (nameof(TimeRecord.Start) or nameof(TimeRecord.End) or nameof(TimeRecord.Comment))) return;
 
         // A changed time needs a new confirmation
         IsConfirmationPending = false;

@@ -1,6 +1,6 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using CsvHelper;
 using ReactiveUI;
 using TimeTracker.Controller;
@@ -26,11 +26,6 @@ public partial class TimeRecord : ReactiveObject, IEquatable<TimeRecord>
     ///     Comment (category) of records that reduce the overtime by overtime paid out
     /// </summary>
     public const string PayoutCategory = "Auszahlung";
-
-    /// <summary>
-    ///     Maximum hours of a single payout record, as a record cannot span more than a day
-    /// </summary>
-    public const decimal MaxPayoutHoursPerRecord = 20;
 
     private bool _allOvertime;
     private string? _comment;
@@ -204,22 +199,44 @@ public partial class TimeRecord : ReactiveObject, IEquatable<TimeRecord>
     }
 
     /// <summary>
-    ///     Creates the records for overtime paid out. The hours are stored as durations starting at midnight, more than
-    ///     <see cref="MaxPayoutHoursPerRecord" /> hours are split into several records.
+    ///     Creates a record for overtime paid out. As a payout may exceed a day, the hours are stored in the comment,
+    ///     e.g. "Auszahlung: 100", and the record has no duration.
     /// </summary>
-    public static TimeRecord[] CreatePayout(DateOnly date, decimal hours)
+    public static TimeRecord CreatePayout(DateOnly date, decimal hours)
     {
-        var result = new List<TimeRecord>();
         var minutes = Math.Round(hours * 60);
-        var maxMinutes = MaxPayoutHoursPerRecord * 60;
-        while (minutes > 0)
+        return new TimeRecord
         {
-            var part = Math.Min(minutes, maxMinutes);
-            result.Add(CreateDuration(date, part / 60, PayoutCategory));
-            minutes -= part;
-        }
+            Date = date,
+            Start = TimeOnly.MinValue,
+            End = TimeOnly.MinValue,
+            Comment = $"{PayoutCategory}: {(minutes / 60).ToString("0.##", CultureInfo.InvariantCulture)}"
+        };
+    }
 
-        return result.ToArray();
+    /// <summary>
+    ///     Overtime paid out by this record: the hours in the comment, e.g. "Auszahlung: 100" or "Auszahlung: 7,5".
+    ///     Without hours in the comment the duration is used. Zero if the record is no payout.
+    /// </summary>
+    [CsvIgnore]
+    public TimeSpan PayoutDuration
+    {
+        get
+        {
+            if (!IsPayout) return TimeSpan.Zero;
+
+            var comment = Comment.AsSpan();
+            var index = comment.IndexOf(':');
+            if (index >= 0)
+            {
+                var text = comment[(index + 1)..].Trim().ToString().Replace(',', '.');
+                if (text.EndsWith('h')) text = text[..^1].TrimEnd();
+                if (decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var hours))
+                    return TimeSpan.FromMinutes((double)Math.Round(hours * 60));
+            }
+
+            return Duration;
+        }
     }
 
     private static TimeRecord CreateDuration(DateOnly date, decimal hours, string category)

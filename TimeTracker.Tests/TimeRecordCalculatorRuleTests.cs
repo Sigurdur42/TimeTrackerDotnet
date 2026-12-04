@@ -954,37 +954,53 @@ public class TimeRecordCalculatorRuleTests
 
     #region Payout
 
-    private static TimeRecord[] Payout(string date, decimal hours)
+    private static TimeRecord Payout(string date, decimal hours)
     {
         return TimeRecord.CreatePayout(Date(date), hours);
     }
 
-    [Test]
-    public void CreatePayoutStoresHoursAsDurationFromMidnight()
+    [TestCase(7.5, "Auszahlung: 7.5")]
+    [TestCase(100, "Auszahlung: 100")]
+    [TestCase(250.75, "Auszahlung: 250.75")]
+    public void CreatePayoutStoresHoursInTheCommentOfOneRecord(decimal hours, string expectedComment)
     {
-        var record = Payout("2024-02-05", 7.5m).Single();
+        var record = Payout("2024-02-05", hours);
 
         Assert.Multiple(() =>
         {
             Assert.That(record.Start, Is.EqualTo(TimeOnly.MinValue));
-            Assert.That(record.Duration, Is.EqualTo(TimeSpan.FromHours(7.5)));
-            Assert.That(record.Comment, Is.EqualTo(TimeRecord.PayoutCategory));
+            Assert.That(record.Duration, Is.EqualTo(TimeSpan.Zero));
+            Assert.That(record.Comment, Is.EqualTo(expectedComment));
+            Assert.That(record.PayoutDuration, Is.EqualTo(TimeSpan.FromHours((double)hours)));
             Assert.That(record.IsPayout, Is.True);
             Assert.That(record.IsFlextime, Is.False);
             Assert.That(record.IsSick, Is.False);
         });
     }
 
-    [Test]
-    public void LargePayoutIsSplitIntoSeveralRecords()
+    [TestCase("Auszahlung: 100", 100)]
+    [TestCase("auszahlung:7,5", 7.5)]
+    [TestCase("Auszahlung: 12.25 h", 12.25)]
+    public void PayoutHoursAreReadFromTheComment(string comment, double expectedHours)
     {
-        var records = Payout("2024-02-05", 50.5m);
+        var record = new TimeRecord { Comment = comment };
 
-        Assert.Multiple(() =>
-        {
-            Assert.That(records.Select(_ => _.Duration.TotalHours), Is.EqualTo(new[] { 20, 20, 10.5 }));
-            Assert.That(records.All(_ => _.IsPayout && _.Date == Date("2024-02-05")), Is.True);
-        });
+        Assert.That(record.PayoutDuration, Is.EqualTo(TimeSpan.FromHours(expectedHours)));
+    }
+
+    [TestCase("Auszahlung")]
+    [TestCase("Auszahlung: Dezember")]
+    public void PayoutWithoutHoursInTheCommentUsesTheDuration(string comment)
+    {
+        var record = Record("2024-02-05", "00:00", "05:00", comment: comment);
+
+        Assert.That(record.PayoutDuration, Is.EqualTo(TimeSpan.FromHours(5)));
+    }
+
+    [Test]
+    public void OtherRecordsHaveNoPayout()
+    {
+        Assert.That(Record("2024-02-05", "08:00", "12:00", comment: "a").PayoutDuration, Is.EqualTo(TimeSpan.Zero));
     }
 
     [TestCase("auszahlung")]
@@ -998,12 +1014,12 @@ public class TimeRecordCalculatorRuleTests
     [TestCase("2024-02-10", Description = "Saturday")]
     public void PayoutOnlyDayHasNoTarget(string date)
     {
-        var day = SingleDay(Payout(date, 10));
+        var day = SingleDay(Payout(date, 100));
 
         Assert.Multiple(() =>
         {
-            Assert.That(day.OvertimeMinutes, Is.EqualTo(-600));
-            Assert.That(day.PayoutMinutes, Is.EqualTo(600));
+            Assert.That(day.OvertimeMinutes, Is.EqualTo(-6000));
+            Assert.That(day.PayoutMinutes, Is.EqualTo(6000));
             Assert.That(day.WorkMinutes, Is.Zero);
         });
     }
@@ -1012,7 +1028,7 @@ public class TimeRecordCalculatorRuleTests
     public void PayoutIsSubtractedFromTheOvertimeOfAWorkDay()
     {
         // 10 h work on a Monday = 2 h overtime, minus 5 h paid out
-        var day = SingleDay([Record("2024-02-05", "08:00", "18:00"), ..Payout("2024-02-05", 5)]);
+        var day = SingleDay([Record("2024-02-05", "08:00", "18:00"), Payout("2024-02-05", 5)]);
 
         Assert.Multiple(() =>
         {
@@ -1024,7 +1040,7 @@ public class TimeRecordCalculatorRuleTests
     [Test]
     public void PayoutIsSubtractedOnAFlextimeDay()
     {
-        var day = SingleDay([TimeRecord.CreateFlextime(Date("2024-02-05"), 8), ..Payout("2024-02-05", 5)]);
+        var day = SingleDay([TimeRecord.CreateFlextime(Date("2024-02-05"), 8), Payout("2024-02-05", 5)]);
 
         Assert.That(day.OvertimeMinutes, Is.EqualTo(-13 * 60));
     }
@@ -1034,7 +1050,7 @@ public class TimeRecordCalculatorRuleTests
     {
         var days = _target.CalculateByDay([
             Record("2024-02-05", "08:00", "20:00"), Record("2024-02-06", "08:00", "20:00"),
-            ..Payout("2024-02-29", 30)
+            Payout("2024-02-29", 30)
         ]);
 
         var total = _target.CalculateTotalOvertime(_target.CalculateByMonth(days));
@@ -1046,14 +1062,15 @@ public class TimeRecordCalculatorRuleTests
     public void PayoutIsStoredAndRead()
     {
         var serializer = new TimeRecordSerializer();
-        var csv = serializer.Serialize(Payout("2024-02-05", 7.5m));
+        var csv = serializer.Serialize([Payout("2024-02-05", 100)]);
 
         var result = serializer.Deserialize(csv);
 
         Assert.Multiple(() =>
         {
-            Assert.That(csv, Is.EqualTo("05.02.2024;00:00;07:30;;Auszahlung;;\n"));
+            Assert.That(csv, Is.EqualTo("05.02.2024;00:00;00:00;;Auszahlung: 100;;\n"));
             Assert.That(result.Single().IsPayout, Is.True);
+            Assert.That(result.Single().PayoutDuration, Is.EqualTo(TimeSpan.FromHours(100)));
         });
     }
 
@@ -1061,8 +1078,8 @@ public class TimeRecordCalculatorRuleTests
     public void ExcelSkipsPayoutOnlyDays()
     {
         var days = _target.CalculateByDay([
-            ..Payout("2024-02-05", 4),
-            Record("2024-02-06", "08:00", "12:00"), ..Payout("2024-02-06", 4)
+            Payout("2024-02-05", 4),
+            Record("2024-02-06", "08:00", "12:00"), Payout("2024-02-06", 4)
         ]);
 
         var result = _target.CalculateExcel(days);

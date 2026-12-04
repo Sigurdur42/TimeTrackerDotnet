@@ -48,16 +48,17 @@ public class PayoutViewModelTests
     [TestCase(25)]
     [TestCase(100)]
     [TestCase(250.75)]
-    public void CreatesPayoutRecordsOfDateAndHours(decimal hours)
+    public void CreatesOnePayoutRecordOfDateAndHours(decimal hours)
     {
         var target = new PayoutViewModel(300) { Date = new DateOnly(2026, 12, 31), Hours = hours };
 
-        var records = target.CreateRecords();
+        var record = target.CreateRecord();
 
         Assert.Multiple(() =>
         {
-            Assert.That(records.All(_ => _.IsPayout && _.Date == new DateOnly(2026, 12, 31)), Is.True);
-            Assert.That(records.Sum(_ => _.Duration.TotalHours), Is.EqualTo((double)hours));
+            Assert.That(record.IsPayout, Is.True);
+            Assert.That(record.Date, Is.EqualTo(new DateOnly(2026, 12, 31)));
+            Assert.That(record.PayoutDuration, Is.EqualTo(TimeSpan.FromHours((double)hours)));
         });
     }
 }
