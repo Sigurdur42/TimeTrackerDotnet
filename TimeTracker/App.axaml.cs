@@ -1,6 +1,8 @@
+using System.IO;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using TimeTracker.Controller;
 using TimeTracker.ViewModels;
 using TimeTracker.Views;
 
@@ -28,6 +30,7 @@ public class App : Application
                 ShowActivated = true
             };
 
+            window.UsePlacementStore(new WindowPlacementStore(Path.Combine(viewModel.AppDirectory, WindowPlacementStore.FileName)));
             desktop.MainWindow = window;
         }
 

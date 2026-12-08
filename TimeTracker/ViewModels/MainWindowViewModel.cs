@@ -35,6 +35,7 @@ public class MainWindowViewModel : ViewModelBase
         informational = informational.Split('+')[0];
 
         ApplicationTitle = $"TimeTracker - V{informational}";
+        AppDirectory = appDirectory;
 
         _settings = settings ?? new ConfigurationBuilder<ILocalSettings>().UseJsonFile(Path.Combine(appDirectory, "TimeTrackerSettings.json")).Build();
         _calculator = CreateCalculator(_settings.DailyTargetHours);
@@ -52,6 +53,11 @@ public class MainWindowViewModel : ViewModelBase
 
         LoadDataFile(file);
     }
+
+    /// <summary>
+    ///     Directory of the settings and the default data file
+    /// </summary>
+    public string AppDirectory { get; }
 
     private static string DefaultAppDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TimeTracker");
 

@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
@@ -14,12 +16,76 @@ namespace TimeTracker.Views;
 
 public partial class MainWindow : Window
 {
+    private WindowPlacementStore? _placementStore;
+
+    // Placement of the normal state, kept while the window is maximized
+    private PixelPoint _normalPosition;
+    private Size _normalSize;
+
     public MainWindow()
     {
         InitializeComponent();
     }
 
     internal MainWindowViewModel ViewModel { get; init; } = null!;
+
+    /// <summary>
+    ///     Restores the placement stored for the current monitor setup and stores it again when the window closes. To be
+    ///     called before the window is shown.
+    /// </summary>
+    internal void UsePlacementStore(WindowPlacementStore store)
+    {
+        _placementStore = store;
+
+        var placement = store.Get(GetScreens());
+        if (placement is not null)
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Position = new PixelPoint(placement.X, placement.Y);
+            Width = placement.Width;
+            Height = placement.Height;
+            if (placement.IsMaximized) WindowState = WindowState.Maximized;
+        }
+
+        _normalPosition = Position;
+        _normalSize = new Size(Width, Height);
+
+        PositionChanged += (_, args) =>
+        {
+            if (WindowState == WindowState.Normal) _normalPosition = args.Point;
+        };
+        Resized += (_, args) =>
+        {
+            if (WindowState == WindowState.Normal) _normalSize = args.ClientSize;
+        };
+        Closing += (_, _) => SavePlacement();
+    }
+
+    private void SavePlacement()
+    {
+        if (_placementStore is null || WindowState == WindowState.Minimized) return;
+
+        try
+        {
+            var isMaximized = WindowState is WindowState.Maximized or WindowState.FullScreen;
+            var position = isMaximized ? _normalPosition : Position;
+            var size = isMaximized ? _normalSize : ClientSize;
+            _placementStore.Set(GetScreens(), new WindowPlacement(position.X, position.Y, size.Width, size.Height, isMaximized));
+            _placementStore.Save();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A lost placement must not stop the app from closing
+        }
+    }
+
+    private List<ScreenInfo> GetScreens()
+    {
+        return Screens.All
+            .Select(_ => new ScreenInfo(_.Bounds.X, _.Bounds.Y, _.Bounds.Width, _.Bounds.Height,
+                _.WorkingArea.X, _.WorkingArea.Y, _.WorkingArea.Width, _.WorkingArea.Height, _.Scaling, _.IsPrimary))
+            .ToList();
+    }
 
     private async void OnBrowseButtonClick(object? sender, RoutedEventArgs e)
     {

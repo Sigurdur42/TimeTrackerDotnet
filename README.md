@@ -52,6 +52,10 @@ The daily target hours (default 8) can be set in ``TimeTrackerSettings.json`` in
 }
 ```
 
+The position and size of the window are stored in ``TimeTrackerWindow.json`` in the same folder when the window closes,
+separately for each monitor setup (number of monitors, their arrangement, resolution and scaling), and restored at the
+next start with the same setup. A position that is no longer on a monitor is ignored.
+
 ## TimeTrack View
 
 The tab *TimeTrack* shows each day as blocks without gaps:
