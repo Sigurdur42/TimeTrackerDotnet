@@ -946,7 +946,7 @@ public class TimeRecordCalculatorRuleTests
         {
             Assert.That(result.Select(_ => _.Date), Is.EqualTo(new[] { Date("2024-02-06") }));
             Assert.That(result[0].Start, Is.EqualTo(Time("08:00")));
-            Assert.That(result[0].End, Is.EqualTo(Time("12:45")), "Work and break only");
+            Assert.That(result[0].End, Is.EqualTo(Time("12:00")), "Work only, no break up to 6 h");
         });
     }
 
@@ -1087,7 +1087,7 @@ public class TimeRecordCalculatorRuleTests
         Assert.Multiple(() =>
         {
             Assert.That(result.Select(_ => _.Date), Is.EqualTo(new[] { Date("2024-02-06") }));
-            Assert.That(result[0].End, Is.EqualTo(Time("12:45")), "Work and break only");
+            Assert.That(result[0].End, Is.EqualTo(Time("12:00")), "Work only, no break up to 6 h");
         });
     }
 
@@ -1097,6 +1097,7 @@ public class TimeRecordCalculatorRuleTests
 
     private TimeRecordExcel SingleExcel(string start, decimal workMinutes, decimal travelMinutes, decimal passiveMinutes = 0)
     {
+        // Without travel records the times of the travel are unknown, so it is split around the work
         var day = new TimeRecordByDay
         {
             Date = Date("2024-02-05"),
@@ -1111,6 +1112,18 @@ public class TimeRecordCalculatorRuleTests
         return result[0];
     }
 
+    private TimeRecordExcel ExcelOf(params TimeRecord[] records)
+    {
+        var result = _target.CalculateExcel(_target.CalculateByDay(records));
+        Assert.That(result, Has.Length.EqualTo(1));
+        return result[0];
+    }
+
+    private static string[] Blocks(TimeRecordExcel day)
+    {
+        return day.Segments.Select(_ => $"{_.Name} {_.Start:HH:mm}-{_.End:HH:mm}").ToArray();
+    }
+
     [Test]
     public void ExcelWorkOnlyAddsBreakToEnd()
     {
@@ -1119,10 +1132,31 @@ public class TimeRecordCalculatorRuleTests
         Assert.Multiple(() =>
         {
             Assert.That(result.Start, Is.EqualTo(Time("08:00")));
-            Assert.That(result.End, Is.EqualTo(Time("16:45")));
+            Assert.That(result.End, Is.EqualTo(Time("16:30")));
+            Assert.That(result.BreakMinutes, Is.EqualTo(30));
+            Assert.That(result.BreakText, Is.EqualTo("0:30"));
             Assert.That(result.TravelActiveStart, Is.Null);
             Assert.That(result.TravelActiveEnd, Is.Null);
         });
+    }
+
+    [TestCase(0, 0)]
+    [TestCase(360, 0)]
+    [TestCase(361, 30)]
+    [TestCase(540, 30)]
+    [TestCase(541, 45)]
+    [TestCase(720, 45)]
+    public void BreakFollowsTheWorkingTimeAct(decimal workingMinutes, int breakMinutes)
+    {
+        Assert.That(WorkingTimeRules.GetBreakMinutes(workingMinutes), Is.EqualTo(breakMinutes));
+    }
+
+    [Test]
+    public void ExcelBreakCountsActiveTravelAsWorkingTime()
+    {
+        var result = SingleExcel("08:00", 300, 120, 600);
+
+        Assert.That(result.BreakMinutes, Is.EqualTo(30), "7 h work and active travel, passive travel does not count");
     }
 
     [Test]
@@ -1134,13 +1168,14 @@ public class TimeRecordCalculatorRuleTests
         {
             Assert.That(result.Start, Is.Null);
             Assert.That(result.End, Is.Null);
+            Assert.That(result.BreakText, Is.Null);
             Assert.That(result.TravelActiveStart, Is.EqualTo(Time("06:00")));
             Assert.That(result.TravelActiveEnd, Is.EqualTo(Time("08:00")));
         });
     }
 
     [Test]
-    public void ExcelTravelIsSplitAroundWorkTime()
+    public void ExcelTravelWithoutTimesIsSplitAroundWorkTime()
     {
         var result = SingleExcel("08:00", 480, 120);
 
@@ -1154,7 +1189,7 @@ public class TimeRecordCalculatorRuleTests
     }
 
     [Test]
-    public void ExcelPassiveTravelIsSplitAroundWorkTime()
+    public void ExcelPassiveTravelWithoutTimesIsSplitAroundWorkTime()
     {
         var result = SingleExcel("08:00", 480, 0, 120);
 
@@ -1163,12 +1198,12 @@ public class TimeRecordCalculatorRuleTests
             Assert.That(result.TravelActiveStart, Is.Null);
             Assert.That(result.TravelActiveEnd, Is.Null);
             Assert.That(result.TravelPassiveStart, Is.EqualTo(Time("07:00")));
-            Assert.That(result.TravelPassiveEnd, Is.EqualTo(Time("17:45")));
+            Assert.That(result.TravelPassiveEnd, Is.EqualTo(Time("17:30")));
         });
     }
 
     [Test]
-    public void ExcelPassiveTravelIsSplitAroundActiveTravel()
+    public void ExcelPassiveTravelWithoutTimesIsSplitAroundActiveTravel()
     {
         var result = SingleExcel("08:00", 480, 120, 60);
 
@@ -1199,19 +1234,19 @@ public class TimeRecordCalculatorRuleTests
     }
 
     [Test]
-    public void ExcelOddTravelMinutesResultInSeconds()
+    public void ExcelOddTravelMinutesStayWholeMinutes()
     {
         var result = SingleExcel("08:00", 480, 45);
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.TravelActiveStart, Is.EqualTo(new TimeOnly(7, 37, 30)));
-            Assert.That(result.TravelActiveEnd, Is.EqualTo(new TimeOnly(17, 7, 30)));
+            Assert.That(result.TravelActiveStart, Is.EqualTo(Time("07:38")), "22 min before");
+            Assert.That(result.TravelActiveEnd, Is.EqualTo(Time("16:53")), "23 min after");
         });
     }
 
     [Test]
-    public void ExcelDayWithoutDurationOnlyContainsBreak()
+    public void ExcelDayWithoutDurationHasNoBreak()
     {
         // Documents current behavior: a day without any time is treated as working day
         var result = SingleExcel("08:00", 0, 0);
@@ -1219,7 +1254,8 @@ public class TimeRecordCalculatorRuleTests
         Assert.Multiple(() =>
         {
             Assert.That(result.Start, Is.EqualTo(Time("08:00")));
-            Assert.That(result.End, Is.EqualTo(Time("08:45")));
+            Assert.That(result.End, Is.EqualTo(Time("08:00")));
+            Assert.That(result.BreakText, Is.EqualTo("0:00"));
             Assert.That(result.TravelActiveStart, Is.Null);
         });
     }
@@ -1229,7 +1265,133 @@ public class TimeRecordCalculatorRuleTests
     {
         var result = SingleExcel("20:00", 300, 0);
 
-        Assert.That(result.End, Is.EqualTo(Time("01:45")));
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.End, Is.EqualTo(Time("01:00")));
+            Assert.That(result.EndText, Is.EqualTo("01:00 (+1)"));
+            Assert.That(result.StartText, Is.EqualTo("20:00"));
+        });
+    }
+
+    [Test]
+    public void ExcelTravelBeforeMidnightIsMarked()
+    {
+        var result = SingleExcel("01:00", 480, 0, 240);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.TravelPassiveStart, Is.EqualTo(Time("23:00")));
+            Assert.That(result.TravelPassiveStartText, Is.EqualTo("23:00 (-1)"));
+            Assert.That(result.Segments[0].Start, Is.EqualTo(new DateTime(2024, 2, 4, 23, 0, 0)));
+        });
+    }
+
+    [Test]
+    public void ExcelTravelBeforeAndAfterWorkKeepsItsSide()
+    {
+        // Outward journey in the morning, way back in the evening
+        var result = ExcelOf(
+            Record("2024-02-05", "06:00", "08:00", travel: true),
+            Record("2024-02-05", "09:00", "17:00"),
+            Record("2024-02-05", "17:30", "19:00", passive: true));
+
+        Assert.That(Blocks(result), Is.EqualTo(new[]
+        {
+            "active-before 07:00-09:00",
+            "work 09:00-17:45",
+            "passive-after 17:45-19:15"
+        }));
+    }
+
+    [Test]
+    public void ExcelOutwardJourneyOnlyIsBeforeWork()
+    {
+        var result = ExcelOf(
+            Record("2024-02-05", "06:00", "08:00", travel: true),
+            Record("2024-02-05", "08:00", "16:00"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.TravelActiveStart, Is.EqualTo(Time("06:00")));
+            Assert.That(result.TravelActiveEnd, Is.EqualTo(Time("08:00")));
+            Assert.That(result.End, Is.EqualTo(Time("16:45")));
+        });
+    }
+
+    [Test]
+    public void ExcelTravelKeepsTheRecordedOrder()
+    {
+        // Train and then car in the morning, train first in the evening as well
+        var result = ExcelOf(
+            Record("2024-02-05", "05:00", "06:00", passive: true),
+            Record("2024-02-05", "06:00", "08:00", travel: true),
+            Record("2024-02-05", "08:00", "16:00"),
+            Record("2024-02-05", "16:00", "17:00", passive: true),
+            Record("2024-02-05", "17:00", "18:00", travel: true));
+
+        Assert.That(Blocks(result), Is.EqualTo(new[]
+        {
+            "passive-before 05:00-06:00",
+            "active-before 06:00-08:00",
+            "work 08:00-16:45",
+            "passive-after 16:45-17:45",
+            "active-after 17:45-18:45"
+        }));
+    }
+
+    [Test]
+    public void ExcelFurtherTravelOfTheSameKindIsNumbered()
+    {
+        var result = ExcelOf(
+            Record("2024-02-05", "05:00", "06:00", travel: true),
+            Record("2024-02-05", "06:00", "07:00", passive: true),
+            Record("2024-02-05", "07:00", "08:00", travel: true),
+            Record("2024-02-05", "08:00", "16:00"));
+
+        Assert.That(Blocks(result), Is.EqualTo(new[]
+        {
+            "active-before 05:00-06:00",
+            "passive-before 06:00-07:00",
+            "active-before-2 07:00-08:00",
+            "work 08:00-16:45"
+        }));
+    }
+
+    [Test]
+    public void ExcelAdjacentTravelOfTheSameKindIsJoined()
+    {
+        var result = ExcelOf(
+            Record("2024-02-05", "06:00", "07:00", travel: true),
+            Record("2024-02-05", "07:00", "08:00", travel: true),
+            Record("2024-02-05", "08:00", "16:00"));
+
+        Assert.That(Blocks(result), Is.EqualTo(new[] { "active-before 06:00-08:00", "work 08:00-16:45" }));
+    }
+
+    [Test]
+    public void ExcelTravelBetweenWorkIsSplitAroundIt()
+    {
+        var result = ExcelOf(
+            Record("2024-02-05", "08:00", "12:00"),
+            Record("2024-02-05", "12:00", "13:00", travel: true),
+            Record("2024-02-05", "13:00", "17:00"));
+
+        Assert.That(Blocks(result), Is.EqualTo(new[]
+        {
+            "active-before 07:30-08:00",
+            "work 08:00-16:30",
+            "active-after 16:30-17:00"
+        }));
+    }
+
+    [Test]
+    public void ExcelTravelOnlyDayKeepsTheRecordedOrder()
+    {
+        var result = ExcelOf(
+            Record("2024-02-05", "08:00", "10:00", passive: true),
+            Record("2024-02-05", "10:30", "11:30", travel: true));
+
+        Assert.That(Blocks(result), Is.EqualTo(new[] { "passive 08:00-10:00", "active 10:00-11:00" }));
     }
 
     #endregion

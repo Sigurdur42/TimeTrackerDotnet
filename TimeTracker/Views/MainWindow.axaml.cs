@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using TimeTracker.Controller;
 using TimeTracker.Models;
 using TimeTracker.ViewModels;
 
@@ -157,6 +158,20 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void OnExportTimeTrack(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var exporter = TimeTrackExporter.CreateDefault();
+            var days = ViewModel.ExcelData.ToArray();
+            await new ExportTimeTrack(dryRun => exporter.Export(days, dryRun)).ShowDialog(this);
+        }
+        catch (Exception exception)
+        {
+            ViewModel.ReportError("Exporting to TimeTrack", exception);
+        }
+    }
+
     private async void OnCopyExcelData(object? sender, RoutedEventArgs e)
     {
         try
@@ -166,7 +181,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            var data = $"{timeRecord.Start}\t{timeRecord.End}\t0:45";
+            var data = $"{timeRecord.Start}\t{timeRecord.End}\t{timeRecord.BreakText}";
 
             var clipboard = Clipboard;
             if (clipboard != null) await clipboard.SetTextAsync(data);

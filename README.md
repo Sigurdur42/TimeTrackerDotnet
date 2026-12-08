@@ -51,3 +51,26 @@ The daily target hours (default 8) can be set in ``TimeTrackerSettings.json`` in
   "DailyTargetHours": 7.5
 }
 ```
+
+## Excel View
+
+The tab *Excel XLS* shows each day as blocks without gaps:
+- The work starts with the first work of the day and contains the break required by law for the work and active
+  travel of the day: none up to 6 h, 30 min up to 9 h, 45 min beyond. The copy button copies start, end and break.
+- Travel before the first work is put directly before it, travel after the last work directly after it, each in the
+  recorded order. Travel between work is split into halves before and after the work, an odd minute goes after it.
+- On a day with travel only, the travel starts with the first record in the recorded order.
+- The travel columns show the first start and the last end of each kind. A time on the day before or after is marked
+  with (-1) or (+1).
+
+## Export to TimeTrack
+
+*Export to TimeTrack...* on the tab *Excel XLS* writes the days since 01.12.2026 as shown there into the offline database
+of the TimeTrack Python app (`%USERPROFILE%\.local\share\timetracker\timetracker.db`, or `TIMETRACKER_DB`), which sends
+them to TimeTrack with its next sync. The dialog first shows what would be exported.
+
+- Each block of the Excel view is one clock record, the work with the break of the Excel view.
+  Passive travel is tagged ``Passive Reisezeit (Mix Arbeitszeit + Reisezeit)``, on a day with passive travel only
+  ``Passive Reisezeit (Reiner Reisetag)``.
+- Only records of earlier exports are changed, recognized by their UUID: a repeated export updates them and removes
+  those no longer exported. All other records in the database, e.g. of other users, are left alone.

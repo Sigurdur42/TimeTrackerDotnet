@@ -18,7 +18,20 @@ public class TimeRecordByDay : ReactiveObject
     private decimal _payoutMinutes;
     private TimeSpan _overtimeThisWeek;
 
+    /// <summary>
+    ///     Start of the first work, or of the first record on a day without work
+    /// </summary>
     public TimeOnly Start { get; set; }
+
+    /// <summary>
+    ///     Real end of the last work, null on a day without work
+    /// </summary>
+    public TimeOnly? WorkEnd { get; set; }
+
+    /// <summary>
+    ///     The travel records with their real times, used to place the travel before or after the work in the Excel view
+    /// </summary>
+    public IReadOnlyList<TravelRecord> Travel { get; set; } = [];
 
     public DateOnly Date
     {

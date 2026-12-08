@@ -278,7 +278,17 @@
                 </DataGrid>
             </TabItem>
             <TabItem Header="Excel XLS">
+                <Grid RowDefinitions="Auto,*">
+                <Button Grid.Row="0"
+                        Classes="Small"
+                        HorizontalAlignment="Left"
+                        Margin="0,0,0,5"
+                        ToolTip.Tip="Writes the days since 01.12.2026 into the database of the TimeTrack app, which syncs them. Only records of earlier exports are changed."
+                        Click="OnExportTimeTrack">
+                    Export to TimeTrack...
+                </Button>
                 <DataGrid
+                    Grid.Row="1"
                     VerticalAlignment="Stretch"
                     Margin="0"
                     ItemsSource="{Binding ExcelData}"
@@ -312,19 +322,22 @@
 
 
                         <DataGridTextColumn Header="Start"
-                                            Binding="{Binding Start, StringFormat=HH:mm, Mode=OneWay}" />
+                                            Binding="{Binding StartText, Mode=OneWay}" />
                         <DataGridTextColumn Header="End"
-                                            Binding="{Binding End, StringFormat=HH:mm, Mode=OneWay}" />
+                                            Binding="{Binding EndText, Mode=OneWay}" />
+                        <DataGridTextColumn Header="Break"
+                                            Binding="{Binding BreakText, Mode=OneWay}" />
                         <DataGridTextColumn Header="Travel (active) Start"
-                                            Binding="{Binding TravelActiveStart, StringFormat=HH:mm, Mode=OneWay}" />
+                                            Binding="{Binding TravelActiveStartText, Mode=OneWay}" />
                         <DataGridTextColumn Header="Travel (active) End"
-                                            Binding="{Binding TravelActiveEnd, StringFormat=HH:mm, Mode=OneWay}" />
+                                            Binding="{Binding TravelActiveEndText, Mode=OneWay}" />
                         <DataGridTextColumn Header="Travel (passive) Start"
-                                            Binding="{Binding TravelPassiveStart, StringFormat=HH:mm, Mode=OneWay}" />
+                                            Binding="{Binding TravelPassiveStartText, Mode=OneWay}" />
                         <DataGridTextColumn Header="Travel (passive) End"
-                                            Binding="{Binding TravelPassiveEnd, StringFormat=HH:mm, Mode=OneWay}" />
+                                            Binding="{Binding TravelPassiveEndText, Mode=OneWay}" />
                     </DataGrid.Columns>
                 </DataGrid>
+                </Grid>
             </TabItem>
         </TabControl>
     </Grid>

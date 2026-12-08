@@ -52,6 +52,20 @@ public sealed record WorkingTimeRules
     public const double DefaultDailyTargetHours = 8;
 
     /// <summary>
+    ///     The break required by law (§ 4 ArbZG) for the working time of a day: none up to 6 h, 30 min up to 9 h, 45 min
+    ///     beyond
+    /// </summary>
+    public static int GetBreakMinutes(decimal workingMinutes)
+    {
+        return workingMinutes switch
+        {
+            > 9 * 60 => 45,
+            > 6 * 60 => 30,
+            _ => 0
+        };
+    }
+
+    /// <summary>
     ///     First day of the rules introduced 01.12.2026
     /// </summary>
     public static readonly DateOnly Rules2026Start = new(2026, 12, 1);

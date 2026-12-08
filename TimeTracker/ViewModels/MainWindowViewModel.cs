@@ -327,8 +327,7 @@ public class MainWindowViewModel : ViewModelBase
 
         Array.Reverse(excel);
         Apply(ExcelData, excel, ExcelOrder, (a, b) =>
-            a.Start == b.Start && a.End == b.End && a.TravelActiveStart == b.TravelActiveStart && a.TravelActiveEnd == b.TravelActiveEnd &&
-            a.TravelPassiveStart == b.TravelPassiveStart && a.TravelPassiveEnd == b.TravelPassiveEnd);
+            a.BreakMinutes == b.BreakMinutes && a.Segments.SequenceEqual(b.Segments));
 
         return;
 

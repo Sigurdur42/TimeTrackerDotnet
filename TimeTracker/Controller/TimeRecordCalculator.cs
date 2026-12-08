@@ -79,7 +79,8 @@ public class TimeRecordCalculator
         foreach (var dateGroup in timeRecords.GroupBy(_ => _.Date))
         {
             double workSum = 0, travelActiveSum = 0, travelPassiveSum = 0, forceOvertimeSum = 0, flextimeSum = 0, sickSum = 0, payoutSum = 0;
-            TimeOnly? firstStart = null, firstWorkStart = null;
+            TimeOnly? firstStart = null, firstWorkStart = null, lastWorkEnd = null;
+            var travel = new List<TravelRecord>();
 
             foreach (var record in dateGroup)
             {
@@ -102,18 +103,17 @@ public class TimeRecordCalculator
                     continue;
                 }
 
-                if (record.TravelActive)
+                if (record.TravelActive || record.TravelPassive)
                 {
-                    travelActiveSum += minutes;
-                }
-                else if (record.TravelPassive)
-                {
-                    travelPassiveSum += minutes;
+                    if (record.TravelActive) travelActiveSum += minutes;
+                    else travelPassiveSum += minutes;
+                    travel.Add(new TravelRecord(record.Start, record.End, record.TravelPassive));
                 }
                 else
                 {
                     workSum += minutes;
                     if (firstWorkStart is null || record.Start < firstWorkStart) firstWorkStart = record.Start;
+                    if (lastWorkEnd is null || record.End > lastWorkEnd) lastWorkEnd = record.End;
                 }
 
                 if (record.AllOvertime) forceOvertimeSum += minutes;
@@ -129,7 +129,9 @@ public class TimeRecordCalculator
                 FlextimeMinutes = (decimal)flextimeSum,
                 SickMinutes = (decimal)sickSum,
                 PayoutMinutes = (decimal)payoutSum,
-                Start = firstWorkStart ?? firstStart ?? TimeOnly.MinValue
+                Start = firstWorkStart ?? firstStart ?? TimeOnly.MinValue,
+                WorkEnd = lastWorkEnd,
+                Travel = travel
             };
 
             var forceOvertime = (decimal)forceOvertimeSum;
@@ -267,45 +269,119 @@ public class TimeRecordCalculator
         // Days with flextime, sickness or payout only have no times to be entered
         return timeRecords
             .Where(_ => _.WorkMinutes > 0 || _.TravelActiveMinutes > 0 || _.TravelPassiveMinutes > 0 || (_.FlextimeMinutes == 0 && _.SickMinutes == 0 && _.PayoutMinutes == 0))
-            .Select(_ =>
-            {
-                var result = new TimeRecordExcel { Date = _.Date };
-
-                // The span covered so far: the work time, then each travel time is wrapped around it
-                TimeOnly? spanStart = null, spanEnd = null;
-
-                var isTravelOnly = _.WorkMinutes <= 0 && (_.TravelActiveMinutes > 0 || _.TravelPassiveMinutes > 0);
-                if (!isTravelOnly)
-                {
-                    spanStart = result.Start = _.Start;
-                    spanEnd = result.End = _.Start.AddMinutes((double)_.WorkMinutes + 45);
-                }
-
-                (result.TravelActiveStart, result.TravelActiveEnd) = WrapTravel(_.TravelActiveMinutes);
-                (result.TravelPassiveStart, result.TravelPassiveEnd) = WrapTravel(_.TravelPassiveMinutes);
-
-                return result;
-
-                // Without a span yet the travel starts with the day, otherwise half of it is put before and after the span
-                (TimeOnly?, TimeOnly?) WrapTravel(decimal minutes)
-                {
-                    if (minutes <= 0) return (null, null);
-
-                    if (spanStart is null || spanEnd is null)
-                    {
-                        spanStart = _.Start;
-                        spanEnd = _.Start.AddMinutes((double)minutes);
-                    }
-                    else
-                    {
-                        var half = (double)minutes / 2;
-                        spanStart = spanStart.Value.AddMinutes(-half);
-                        spanEnd = spanEnd.Value.AddMinutes(half);
-                    }
-
-                    return (spanStart, spanEnd);
-                }
-            })
+            .Select(CreateExcel)
             .ToArray();
+    }
+
+    /// <summary>
+    ///     The blocks of a day without gaps: the work time starts with the first work and contains the break. Travel before
+    ///     the first work is put before it, travel after the last work after it, each in the recorded order. Travel between
+    ///     work, and travel without known times, is split into halves before and after the work.
+    ///     A day without work starts with its first record, its travel follows in the recorded order.
+    /// </summary>
+    private static TimeRecordExcel CreateExcel(TimeRecordByDay day)
+    {
+        var workMinutes = ToMinutes(day.WorkMinutes);
+        var start = day.Date.ToDateTime(day.Start);
+        var isTravelOnly = workMinutes <= 0 && (day.TravelActiveMinutes > 0 || day.TravelPassiveMinutes > 0);
+
+        if (isTravelOnly)
+        {
+            var parts = day.Travel.Count > 0
+                ? day.Travel.OrderBy(_ => _.Start).Select(_ => new TravelPart(_.Passive, ToMinutes((decimal)_.Duration.TotalMinutes))).ToList()
+                : [new TravelPart(false, ToMinutes(day.TravelActiveMinutes)), new TravelPart(true, ToMinutes(day.TravelPassiveMinutes))];
+            return new TimeRecordExcel { Date = day.Date, Segments = Place(parts, start, "") };
+        }
+
+        var workStart = day.Start.ToTimeSpan();
+        var workEnd = (day.WorkEnd ?? day.Start.AddMinutes(workMinutes)).ToTimeSpan();
+        if (workEnd < workStart) workEnd += TimeSpan.FromDays(1);
+
+        var before = new List<(TimeSpan Start, TravelPart Part)>();
+        var after = new List<(TimeSpan Start, TravelPart Part)>();
+        int betweenActive = 0, betweenPassive = 0;
+
+        if (day.Travel.Count > 0)
+        {
+            foreach (var travel in day.Travel)
+            {
+                var travelStart = travel.Start.ToTimeSpan();
+                var travelEnd = travelStart + travel.Duration;
+                var total = ToMinutes((decimal)travel.Duration.TotalMinutes);
+                var beforeMinutes = Math.Max(ToMinutes((decimal)(Min(travelEnd, workStart) - travelStart).TotalMinutes), 0);
+                var afterMinutes = Math.Max(ToMinutes((decimal)(travelEnd - Max(travelStart, workEnd)).TotalMinutes), 0);
+                var betweenMinutes = Math.Max(total - beforeMinutes - afterMinutes, 0);
+
+                if (beforeMinutes > 0) before.Add((travelStart, new TravelPart(travel.Passive, beforeMinutes)));
+                if (afterMinutes > 0) after.Add((Max(travelStart, workEnd), new TravelPart(travel.Passive, afterMinutes)));
+                if (travel.Passive) betweenPassive += betweenMinutes;
+                else betweenActive += betweenMinutes;
+            }
+        }
+        else
+        {
+            betweenActive = ToMinutes(day.TravelActiveMinutes);
+            betweenPassive = ToMinutes(day.TravelPassiveMinutes);
+        }
+
+        // The halves of the travel between are put next to the work, the active travel innermost. Odd minutes go after the work.
+        var beforeParts = before.OrderBy(_ => _.Start).Select(_ => _.Part)
+            .Append(new TravelPart(true, betweenPassive / 2))
+            .Append(new TravelPart(false, betweenActive / 2))
+            .ToList();
+        var afterParts = after.OrderBy(_ => _.Start).Select(_ => _.Part)
+            .Prepend(new TravelPart(true, betweenPassive - betweenPassive / 2))
+            .Prepend(new TravelPart(false, betweenActive - betweenActive / 2))
+            .ToList();
+
+        var breakMinutes = WorkingTimeRules.GetBreakMinutes(workMinutes + ToMinutes(day.TravelActiveMinutes));
+        var work = new TimeSegment(TimeSegmentKind.Work, start, start.AddMinutes(workMinutes + breakMinutes), "work");
+        var beforeMinutesTotal = beforeParts.Sum(_ => _.Minutes);
+
+        return new TimeRecordExcel
+        {
+            Date = day.Date,
+            BreakMinutes = breakMinutes,
+            Segments = [.. Place(beforeParts, start.AddMinutes(-beforeMinutesTotal), "-before"), work, .. Place(afterParts, work.End, "-after")]
+        };
+
+        static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
+        static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
+    }
+
+    private readonly record struct TravelPart(bool Passive, int Minutes);
+
+    /// <summary>
+    ///     Puts the travel parts one after the other from <paramref name="start" />, joining parts of the same kind. The
+    ///     name of a block is its kind and the suffix, a further block of the same kind gets a number.
+    /// </summary>
+    private static List<TimeSegment> Place(IEnumerable<TravelPart> parts, DateTime start, string suffix)
+    {
+        var result = new List<TimeSegment>();
+        var count = new Dictionary<TimeSegmentKind, int>();
+        foreach (var part in parts.Where(_ => _.Minutes > 0))
+        {
+            var kind = part.Passive ? TimeSegmentKind.TravelPassive : TimeSegmentKind.TravelActive;
+            var end = start.AddMinutes(part.Minutes);
+            if (result.Count > 0 && result[^1].Kind == kind)
+            {
+                result[^1] = result[^1] with { End = end };
+            }
+            else
+            {
+                var number = count[kind] = count.GetValueOrDefault(kind) + 1;
+                var name = (part.Passive ? "passive" : "active") + suffix + (number > 1 ? $"-{number}" : "");
+                result.Add(new TimeSegment(kind, start, end, name));
+            }
+
+            start = end;
+        }
+
+        return result;
+    }
+
+    private static int ToMinutes(decimal minutes)
+    {
+        return (int)Math.Round(minutes, MidpointRounding.AwayFromZero);
     }
 }
