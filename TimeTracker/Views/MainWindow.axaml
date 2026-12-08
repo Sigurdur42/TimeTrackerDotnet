@@ -277,7 +277,7 @@
                     </DataGrid.Columns>
                 </DataGrid>
             </TabItem>
-            <TabItem Header="Excel XLS">
+            <TabItem Header="TimeTrack">
                 <Grid RowDefinitions="Auto,*">
                 <Button Grid.Row="0"
                         Classes="Small"
